@@ -1,5 +1,6 @@
 import { DraftEntry, EntryDirection, EntrySource, ImportSource } from '../../model/LedgerModels';
 import { DraftValidationError, OcrSourceOption, UnclassifiedOcrPage } from '../../model/OcrModels';
+import { CategoryTagPicker } from '../../components/CategoryTagPicker';
 
 type DraftTextField = 'merchant' | 'dateText' | 'amountText' | 'category';
 
@@ -41,8 +42,8 @@ struct DraftCard {
       }
       .width('100%');
 
-      this.draftInput('商户或摘要', this.draft.merchant, 'merchant');
-      this.draftInput('日期时间（YYYY-MM-DD HH:mm）', this.draft.dateText, 'dateText');
+      this.draftInput('商户或摘要（可选）', this.draft.merchant, 'merchant');
+      this.draftInput('日期时间', this.draft.dateText, 'dateText');
       this.draftInput('金额（元）', this.draft.amountText, 'amountText');
       if (this.draft.direction === 'expense' && this.draft.accountingType === 'credit-card') {
         Text('信用卡消费 · 确认后计入支出，不扣减本期现金结余')
@@ -50,21 +51,10 @@ struct DraftCard {
           .fontColor('#2457C5');
       }
 
-      Row({ space: 10 }) {
-        Button('支出')
-          .layoutWeight(1)
-          .backgroundColor(this.draft.direction === 'expense' ? '#2857C5' : '#F1F3F5')
-          .fontColor(this.draft.direction === 'expense' ? '#FFFFFF' : '#344563')
-          .onClick(() => this.onDirectionChange('expense'));
-        Button('收入')
-          .layoutWeight(1)
-          .backgroundColor(this.draft.direction === 'income' ? '#16845B' : '#F1F3F5')
-          .fontColor(this.draft.direction === 'income' ? '#FFFFFF' : '#344563')
-          .onClick(() => this.onDirectionChange('income'));
-      }
-      .width('100%');
-
-      this.draftInput('分类', this.draft.category, 'category');
+      CategoryTagPicker({
+        selected: this.draft.category,
+        onChange: (name: string) => this.onTextChange('category', name)
+      });
 
       if (this.draft.warnings.length > 0) {
         Text(this.draft.warnings.join(' · '))
@@ -213,7 +203,7 @@ export struct OcrImportView {
               .fontSize(14)
               .fontColor('#7B8794');
           } else if (this.drafts.length > 0) {
-            Text('逐笔核对日期、金额和方向；取消勾选的记录不会保存。')
+            Text('逐笔核对日期、金额和分类；取消勾选的记录不会保存。')
               .fontSize(13)
               .fontColor('#52606D');
             ForEach(this.drafts, (draft: DraftEntry) => {
