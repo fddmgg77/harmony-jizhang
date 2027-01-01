@@ -444,26 +444,6 @@ struct Index {
           .width('100%')
           .fontSize(13)
           .fontColor('#7B8794');
-        if (this.findEntry(this.pendingDeleteId)?.direction === 'expense') {
-          Button(this.findEntry(this.pendingDeleteId)?.accountingType === 'credit-repayment' ?
-            '取消信用卡还款标记' : '标记为信用卡还款')
-            .width('100%')
-            .backgroundColor('#E9F1FF')
-            .fontColor('#2457C5')
-            .onClick(() => {
-              void this.setPendingAccountingType(
-                this.findEntry(this.pendingDeleteId)?.accountingType === 'credit-repayment' ? 'normal' : 'credit-repayment');
-            });
-          Button(this.findEntry(this.pendingDeleteId)?.accountingType === 'credit-card' ?
-            '取消信用卡消费标记' : '标记为信用卡消费')
-            .width('100%')
-            .backgroundColor('#E9F1FF')
-            .fontColor('#2457C5')
-            .onClick(() => {
-              void this.setPendingAccountingType(
-                this.findEntry(this.pendingDeleteId)?.accountingType === 'credit-card' ? 'normal' : 'credit-card');
-            });
-        }
         Row({ space: 10 }) {
           Button('取消')
             .layoutWeight(1)
