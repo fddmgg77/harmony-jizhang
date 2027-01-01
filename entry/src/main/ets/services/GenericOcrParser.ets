@@ -17,7 +17,15 @@ interface VisualRow {
 interface RecordGroup {
   text: string;
   rows: VisualRow[];
+  /** 单笔详情页：整页合并为一条记录 */
+  fullPage?: boolean;
 }
+
+/** 单笔详情页中属于字段标签或状态的行，不能当作商户名 */
+const DETAIL_LABEL_PATTERNS: string[] = [
+  '^\s*(收款方|付款方|收款账户|商户全称|商户名称|商品说明|账单分类|创建时间|付款时间|付款方式|支付方式|支付时间|转账时间|当前状态|交易状态|交易单号|订单号|转账单号|账单详情|交易详情|支付宝|微信支付)\s*$',
+  '交易成功|支付成功|已成功|已完成|已到账|退款成功'
+];
 
 interface ParsedDate {
   timestamp: number;
@@ -351,7 +359,6 @@ export class GenericOcrParser {
   static parse(lines: OcrLine[], source: EntrySource, rule: OcrRule, existing: LedgerEntry[],
     priorDrafts: DraftEntry[], captureTime?: number, imageWidth?: number): DraftEntry[] {
     const visualRows = buildRows(lines);
-    const groups = makeGroups(visualRows, rule);
     const captureDate = captureTime === undefined ? undefined : new Date(captureTime);
     const dateContexts = buildDateContexts(visualRows, captureDate);
     const result: DraftEntry[] = [];
@@ -361,6 +368,17 @@ export class GenericOcrParser {
       return raw !== undefined && parseAmount(raw) !== undefined &&
         !shouldSkipSummary({ text: row.text, rows: [row] }, visualRows, index, raw, rule);
     });
+    let groups = makeGroups(visualRows, rule);
+    // 单笔账单详情页：金额独占一行，创建时间等字段与它相距较远，按行取不到日期时把整页当作一条记录
+    if (rule.record?.mode !== 'anchor' && amountRows.length === 1 && visualRows.length > 1 &&
+      matchOcrPattern(fieldText([amountRows[0]], 'date', rule, imageWidth), rule.datePattern) === undefined) {
+      const fullPage: RecordGroup = {
+        text: visualRows.map((row: VisualRow) => row.text).join(' '),
+        rows: visualRows,
+        fullPage: true
+      };
+      groups = [fullPage];
+    }
 
     groups.forEach((group: RecordGroup) => {
       const anchorRow = group.rows[0];
@@ -402,10 +420,12 @@ export class GenericOcrParser {
       const merchantSource = fieldText(contextualRows, 'merchant', rule, imageWidth);
       let merchant = matchOcrPattern(merchantSource, rule.merchantPattern)?.trim() ?? '';
       if (merchant.length === 0 && rule.merchantPattern === undefined) {
-        merchant = group.text.replace(rawAmount, ' ')
-          .replace(dateValue, ' ')
-          .replace(matchOcrPattern(group.text, rule.directionPattern) ?? '', ' ')
-          .replace(/[¥￥|]/g, ' ').trim();
+        if (group.fullPage !== true) {
+          merchant = group.text.replace(rawAmount, ' ')
+            .replace(dateValue, ' ')
+            .replace(matchOcrPattern(group.text, rule.directionPattern) ?? '', ' ')
+            .replace(/[¥￥|]/g, ' ').trim();
+        }
         if (merchant.length === 0) {
           const nearest = contextualRows.filter((row: VisualRow) => row !== anchorRow)
             .sort((left: VisualRow, right: VisualRow) =>
@@ -416,7 +436,8 @@ export class GenericOcrParser {
               !matchesOcrPatterns(row.text, rule.summaryPatterns) &&
               !matchesOcrPatterns(row.text, rule.failurePatterns) &&
               !matchesOcrKeyword(row.text, rule.incomeKeywords) &&
-              !matchesOcrKeyword(row.text, rule.expenseKeywords)) {
+              !matchesOcrKeyword(row.text, rule.expenseKeywords) &&
+              !matchesOcrPatterns(row.text, DETAIL_LABEL_PATTERNS)) {
               merchant = row.text.trim();
               break;
             }

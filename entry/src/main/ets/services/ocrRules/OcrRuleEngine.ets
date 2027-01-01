@@ -36,7 +36,10 @@ function sourceMatchers(source: ImportSource): OcrSourceMatcher[] {
     return [
       { pattern: '支付宝' },
       { pattern: '搜索交易记录' },
-      { pattern: '芝麻|花呗|余额宝' }
+      { pattern: '芝麻|花呗|余额宝' },
+      // 账单详情页通常不出现“支付宝”字样，用详情页字段标签兜底
+      { pattern: '收款方|商品说明|账单分类' },
+      { pattern: '交易成功' }
     ];
   }
   return [
@@ -515,6 +518,23 @@ export function parseOcrDateByFormat(text: string, format: string): OcrDateParts
   return result;
 }
 
+/** 旧版内置的支付宝来源匹配，用于识别未被用户修改过的规则并升级 */
+const LEGACY_ALIPAY_MATCHERS: string[] = ['支付宝', '搜索交易记录', '芝麻|花呗|余额宝'];
+
+function upgradeBuiltInSourceMatchers(rule: OcrRule): boolean {
+  if (rule.source !== 'alipay' || !Array.isArray(rule.sourceMatchers)) {
+    return false;
+  }
+  const current: string[] = rule.sourceMatchers.map((matcher: OcrSourceMatcher) => matcher.pattern);
+  const untouched = current.length === LEGACY_ALIPAY_MATCHERS.length &&
+    LEGACY_ALIPAY_MATCHERS.every((pattern: string, index: number) => current[index] === pattern);
+  if (!untouched) {
+    return false;
+  }
+  rule.sourceMatchers = sourceMatchers('alipay');
+  return true;
+}
+
 export function decodeOcrRuleStore(value: string | undefined): OcrRuleLoadResult {
   if (value === undefined) {
     return { rules: createDefaultOcrRules(), persistDefaults: true };
@@ -535,6 +555,7 @@ export function decodeOcrRuleStore(value: string | undefined): OcrRuleLoadResult
     throw new Error('OCR 识别规则数据版本或内容无效');
   }
   const legacy = version === 1;
+  let upgraded = false;
   const rules: OcrRule[] = [];
   for (const value of rawRules as Object[]) {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -553,7 +574,10 @@ export function decodeOcrRuleStore(value: string | undefined): OcrRuleLoadResult
     if (!legacy && (typeof rule.sourceName !== 'string' || rule.sourceName.trim().length === 0)) {
       throw new Error('已保存的 OCR 识别规则无效：来源名称必填');
     }
+    if (upgradeBuiltInSourceMatchers(rule)) {
+      upgraded = true;
+    }
     rules.push(rule);
   }
-  return { rules: rules, persistDefaults: false, migrated: legacy };
+  return { rules: rules, persistDefaults: false, migrated: legacy || upgraded };
 }
