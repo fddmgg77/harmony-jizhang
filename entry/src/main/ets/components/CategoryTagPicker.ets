@@ -131,8 +131,31 @@ export struct CategoryTagPicker {
       }
       Row({ space: 8 }) {
         ForEach(this.chipTags(), (tag: CategoryTag) => {
-          this.tagChip(tag, this.selected === tag.name);
-        }, (tag: CategoryTag) => tag.id + tag.name);
+          // 内联渲染：@Builder 按值传参不会建立状态依赖，会导致选中态不刷新
+          Row({ space: 5 }) {
+            Circle({ width: 7, height: 7 })
+              .fill(this.selected === tag.name ? '#FFFFFF' : tag.color);
+            Text(tag.name)
+              .fontSize(14)
+              .fontColor(this.selected === tag.name ? '#FFFFFF' : AppTheme.textBody)
+              .maxLines(1)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
+              .textAlign(TextAlign.Center);
+          }
+          .layoutWeight(1)
+          .height(36)
+          .padding({ left: 6, right: 6 })
+          .justifyContent(FlexAlign.Center)
+          .backgroundColor(this.selected === tag.name ? AppTheme.brandPrimary : AppTheme.surfaceCard)
+          .borderRadius(18)
+          .border({
+            width: 1,
+            color: this.selected === tag.name ? AppTheme.brandPrimary : AppTheme.borderSubtle
+          })
+          .enabled(!this.disabled)
+          .onClick(() => this.select(tag.name));
+        }, (tag: CategoryTag) => tag.id + tag.name + (this.selected === tag.name ? '-on' : '-off'));
         if (this.tags.length > VISIBLE_TAG_COUNT) {
           this.moreChip();
         }
@@ -150,30 +173,6 @@ export struct CategoryTagPicker {
         this.sheetVisible = false;
       }
     });
-  }
-
-  @Builder
-  private tagChip(tag: CategoryTag, isSelected: boolean) {
-    Row({ space: 5 }) {
-      Circle({ width: 7, height: 7 })
-        .fill(isSelected ? '#FFFFFF' : tag.color);
-      Text(tag.name)
-        .fontSize(14)
-        .fontColor(isSelected ? '#FFFFFF' : AppTheme.textBody)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .layoutWeight(1)
-        .textAlign(TextAlign.Center);
-    }
-    .layoutWeight(1)
-    .height(36)
-    .padding({ left: 6, right: 6 })
-    .justifyContent(FlexAlign.Center)
-    .backgroundColor(isSelected ? AppTheme.brandPrimary : AppTheme.surfaceCard)
-    .borderRadius(18)
-    .border({ width: 1, color: isSelected ? AppTheme.brandPrimary : AppTheme.borderSubtle })
-    .enabled(!this.disabled)
-    .onClick(() => this.select(tag.name));
   }
 
   @Builder
@@ -233,7 +232,7 @@ export struct CategoryTagPicker {
               this.sheetVisible = false;
             });
           }
-        }, (tag: CategoryTag) => tag.id + tag.name);
+        }, (tag: CategoryTag) => tag.id + tag.name + (this.selected === tag.name ? '-on' : '-off'));
       }
       .width('100%')
       .layoutWeight(1)

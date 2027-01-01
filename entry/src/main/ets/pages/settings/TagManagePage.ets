@@ -198,7 +198,7 @@ export struct TagManagePage {
         onBack: () => this.onBack()
       });
       Column({ space: 10 }) {
-        Text('拖动标签可调整顺序，编辑页默认展示前 3 个。「餐饮」固定第一位、「其他」固定最后，预置标签可改名不可删除。')
+        Text('拖动可调整顺序，编辑页默认展示前 3 个。「餐饮」固定第一位、「其他」固定最后，均不可拖动；预置标签可改名不可删除。')
           .fontSize(12)
           .fontColor(AppTheme.textSecondary);
         Row({ space: 8 }) {
@@ -236,24 +236,19 @@ export struct TagManagePage {
       .padding({ left: 18, right: 18, top: 4, bottom: 10 });
 
       if (this.pinnedTag() !== undefined) {
-        Column({ space: 6 }) {
+        Column() {
           this.tagRow(this.pinnedTag() as CategoryTag);
-          Text('「' + this.pinnedTagName() + '」固定第一位，不可拖动、不可删除。')
-            .width('100%')
-            .fontSize(11)
-            .fontColor(AppTheme.textMuted);
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Start)
         .padding({ left: 18, right: 18, bottom: 8 });
       }
 
-      List({ space: 8 }) {
+      List({ space: 6 }) {
         ForEach(this.draggableTags(), (tag: CategoryTag) => {
           ListItem() {
             this.tagRow(tag);
           }
-        }, (tag: CategoryTag) => tag.id + tag.name);
+        }, (tag: CategoryTag) => tag.id + tag.name + (this.editingId === tag.id ? '-edit' : ''));
       }
       .width('100%')
       .layoutWeight(1)
@@ -269,7 +264,7 @@ export struct TagManagePage {
       });
 
       if (this.systemTag() !== undefined) {
-        Column({ space: 6 }) {
+        Column() {
           Row({ space: 8 }) {
             Circle({ width: 8, height: 8 })
               .fill(this.systemTagColor());
@@ -277,20 +272,13 @@ export struct TagManagePage {
               .fontSize(15)
               .fontColor(AppTheme.textBody)
               .layoutWeight(1);
-            Text('固定最后')
-              .fontSize(11)
-              .fontColor(AppTheme.textMuted);
           }
           .width('100%')
           .padding({ left: 14, right: 14, top: 12, bottom: 12 })
           .backgroundColor(AppTheme.surfaceCard)
           .borderRadius(AppTheme.cardRadius);
-          Text('「' + this.systemTagName() + '」不可改名、不可删除、不可拖动。')
-            .fontSize(12)
-            .fontColor(AppTheme.textMuted);
         }
         .width('100%')
-        .alignItems(HorizontalAlign.Start)
         .padding({ left: 18, right: 18, top: 8, bottom: 18 });
       }
     }
@@ -325,83 +313,70 @@ export struct TagManagePage {
 
   @Builder
   private tagRow(tag: CategoryTag) {
-    Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        Circle({ width: 8, height: 8 })
-          .fill(tag.color);
-        if (this.editingId === tag.id) {
-          TextInput({ text: this.editingName, placeholder: '标签名称' })
-            .layoutWeight(1)
-            .fontSize(15)
-            .height(36)
-            .backgroundColor(AppTheme.pageBackground)
-            .borderRadius(8)
-            .onChange((value: string) => {
-              this.editingName = value;
-            });
-        } else {
-          Text(tag.name)
-            .fontSize(15)
-            .fontColor(AppTheme.textBody)
-            .layoutWeight(1)
-            .maxLines(1)
-            .textOverflow({ overflow: TextOverflow.Ellipsis });
-          Text(tag.kind === 'preset' ? '预置' : '自建')
-            .fontSize(11)
-            .fontColor(AppTheme.textMuted);
-        }
-      }
-      .width('100%');
-
-      Row({ space: 8 }) {
-        Blank();
-        if (this.editingId === tag.id) {
-          Button('取消')
-            .fontSize(13)
-            .height(32)
-            .backgroundColor(AppTheme.surfaceCard)
-            .fontColor(AppTheme.textBody)
-            .borderRadius(8)
-            .onClick(() => {
-              this.editingId = '';
-            });
-          Button('保存')
-            .fontSize(13)
-            .height(32)
-            .backgroundColor(AppTheme.brandPrimary)
-            .fontColor('#FFFFFF')
-            .borderRadius(8)
-            .enabled(!this.busy)
-            .onClick(() => {
-              void this.commitRename(tag);
-            });
-        } else {
-          Button('改名')
-            .fontSize(13)
-            .height(32)
-            .backgroundColor(AppTheme.brandPrimarySoft)
-            .fontColor(AppTheme.brandText)
+    Row({ space: 8 }) {
+      Circle({ width: 8, height: 8 })
+        .fill(tag.color);
+      if (this.editingId === tag.id) {
+        TextInput({ text: this.editingName, placeholder: '标签名称' })
+          .layoutWeight(1)
+          .fontSize(15)
+          .height(34)
+          .backgroundColor(AppTheme.pageBackground)
+          .borderRadius(8)
+          .onChange((value: string) => {
+            this.editingName = value;
+          });
+        Button('取消')
+          .fontSize(12)
+          .height(30)
+          .backgroundColor(AppTheme.surfaceCard)
+          .fontColor(AppTheme.textBody)
+          .borderRadius(8)
+          .border({ width: 1, color: AppTheme.borderSubtle })
+          .onClick(() => {
+            this.editingId = '';
+          });
+        Button('保存')
+          .fontSize(12)
+          .height(30)
+          .backgroundColor(AppTheme.brandPrimary)
+          .fontColor('#FFFFFF')
+          .borderRadius(8)
+          .enabled(!this.busy)
+          .onClick(() => {
+            void this.commitRename(tag);
+          });
+      } else {
+        Text(tag.name)
+          .fontSize(15)
+          .fontColor(AppTheme.textBody)
+          .layoutWeight(1)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis });
+        Button('改名')
+          .fontSize(12)
+          .height(30)
+          .backgroundColor(AppTheme.brandPrimarySoft)
+          .fontColor(AppTheme.brandText)
+          .borderRadius(8)
+          .enabled(!this.busy)
+          .onClick(() => this.startRename(tag));
+        if (tag.kind === 'custom') {
+          Button('删除')
+            .fontSize(12)
+            .height(30)
+            .backgroundColor('#FEE4E2')
+            .fontColor('#B42318')
             .borderRadius(8)
             .enabled(!this.busy)
-            .onClick(() => this.startRename(tag));
-          if (tag.kind === 'custom') {
-            Button('删除')
-              .fontSize(13)
-              .height(32)
-              .backgroundColor('#FEE4E2')
-              .fontColor('#B42318')
-              .borderRadius(8)
-              .enabled(!this.busy)
-              .onClick(() => {
-                void this.removeTag(tag);
-              });
-          }
+            .onClick(() => {
+              void this.removeTag(tag);
+            });
         }
       }
-      .width('100%');
     }
     .width('100%')
-    .padding({ left: 14, right: 14, top: 10, bottom: 10 })
+    .padding({ left: 14, right: 10, top: 6, bottom: 6 })
     .backgroundColor(AppTheme.surfaceCard)
     .borderRadius(AppTheme.cardRadius)
     .opacity(this.draggingIndex >= 0 ? 0.95 : 1);
