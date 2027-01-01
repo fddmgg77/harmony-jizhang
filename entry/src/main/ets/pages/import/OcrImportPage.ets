@@ -258,11 +258,16 @@ export struct OcrImportPage {
     }
   }
 
+  /** 只保留支出：收入记录不进复核列表 */
+  private expenseOnly(drafts: DraftEntry[]): DraftEntry[] {
+    return drafts.filter((draft: DraftEntry) => draft.direction !== 'income');
+  }
+
   private applyImportResult(result: OcrImportResult): void {
-    this.drafts = result.drafts;
+    this.drafts = this.expenseOnly(result.drafts);
     this.unclassifiedPages = result.unclassifiedPages;
     this.ocrRawText = result.rawText;
-    this.reviewMessage = result.drafts.length === 0 && result.unclassifiedPages.length === 0 ?
+    this.reviewMessage = this.drafts.length === 0 && result.unclassifiedPages.length === 0 ?
       '没有识别到可入账的账目。日期不明确的记录不会自动补日期。' : '';
     this.draftValidationErrors = [];
   }
@@ -347,8 +352,9 @@ export struct OcrImportPage {
     if (source !== undefined) {
       const parsed = OcrImportCoordinator.parsePage(
         page.lines, source, this.entries, this.ocrRulesSnapshot, this.drafts, page.captureTime, page.imageWidth);
-      this.drafts = this.drafts.concat(parsed);
-      this.reviewMessage = parsed.length === 0 ?
+      const expenseDrafts = this.expenseOnly(parsed);
+      this.drafts = this.drafts.concat(expenseDrafts);
+      this.reviewMessage = expenseDrafts.length === 0 ?
         '所选来源下没有找到带明确日期的交易记录；请检查原文或跳过该截图。' : '';
     }
     this.unclassifiedPages = this.unclassifiedPages.filter((item: UnclassifiedOcrPage) =>
