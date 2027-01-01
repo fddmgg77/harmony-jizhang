@@ -57,3 +57,5 @@ build-profile.local.json5
 docs/superpowers/
 .DS_Store
 signing.local.json
+# DevEco 自动签名生成的本地证书目录，含密钥，不入库
+.sign/
