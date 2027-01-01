@@ -43,8 +43,36 @@ export struct CategoryTagPicker {
     }
   }
 
-  private visibleTags(): CategoryTag[] {
-    return visibleCategoryTags(this.tags);
+  /** chip 行展示的标签：默认前 3 个；选中项不在其中时用它替换最后一格，避免看不到当前分类 */
+  private chipTags(): CategoryTag[] {
+    const baseTags = visibleCategoryTags(this.tags);
+    if (this.selected.length === 0 || this.legacyTagName().length > 0) {
+      return baseTags;
+    }
+    let selectedVisible: boolean = false;
+    baseTags.forEach((tag: CategoryTag) => {
+      if (tag.name === this.selected) {
+        selectedVisible = true;
+      }
+    });
+    if (selectedVisible) {
+      return baseTags;
+    }
+    let selectedTag: CategoryTag | undefined = undefined;
+    this.tags.forEach((tag: CategoryTag) => {
+      if (tag.name === this.selected) {
+        selectedTag = tag;
+      }
+    });
+    if (selectedTag === undefined) {
+      return baseTags;
+    }
+    const result: CategoryTag[] = [];
+    for (let index = 0; index < baseTags.length && index < VISIBLE_TAG_COUNT - 1; index++) {
+      result.push(baseTags[index]);
+    }
+    result.push(selectedTag);
+    return result;
   }
 
   /** 编辑历史账目时，原分类可能已不在标签列表中，需要单独标记 */
@@ -97,12 +125,12 @@ export struct CategoryTagPicker {
         }
         .width('100%')
         .padding({ left: 12, right: 12, top: 8, bottom: 8 })
-        .backgroundColor(AppTheme.surfaceCard)
+        .backgroundColor(AppTheme.brandPrimarySoft)
         .borderRadius(18)
-        .border({ width: 1, color: AppTheme.borderSubtle });
+        .border({ width: 1, color: AppTheme.brandPrimary });
       }
       Row({ space: 8 }) {
-        ForEach(this.visibleTags(), (tag: CategoryTag) => {
+        ForEach(this.chipTags(), (tag: CategoryTag) => {
           this.tagChip(tag, this.selected === tag.name);
         }, (tag: CategoryTag) => tag.id + tag.name);
         if (this.tags.length > VISIBLE_TAG_COUNT) {
@@ -114,7 +142,7 @@ export struct CategoryTagPicker {
     .width('100%')
     .alignItems(HorizontalAlign.Start)
     .bindSheet($$this.sheetVisible, this.allTagsSheet(), {
-      height: 420,
+      height: 360,
       dragBar: true,
       showClose: true,
       backgroundColor: AppTheme.pageBackground,

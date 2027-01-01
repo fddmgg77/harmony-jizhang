@@ -44,7 +44,9 @@ const PRESET_TAG_NAMES: string[] = ['餐饮', '买菜', '购物', '汽车', '电
 export const OTHER_TAG_NAME: string = '其他';
 /** 新建账目默认选中的分类（「餐饮」标签，改名后按当前名称取） */
 export const DEFAULT_TAG_NAME: string = '餐饮';
-const DEFAULT_TAG_ID: string = 'preset-1';
+/** 「餐饮」固定排在第一位，不可拖动、不可删除 */
+export const PINNED_TAG_ID: string = 'preset-1';
+const DEFAULT_TAG_ID: string = PINNED_TAG_ID;
 /** 编辑页默认展示的标签数量，超出部分收进「加载全部」 */
 export const VISIBLE_TAG_COUNT: number = 3;
 /** 超过该数量时提示用户精简，不做硬性拦截 */
@@ -75,24 +77,30 @@ function cloneTag(tag: CategoryTag): CategoryTag {
   return { id: tag.id, name: tag.name, color: tag.color, kind: tag.kind, order: tag.order };
 }
 
-/** 按 order 排序，系统标签强制排最后，并重排 order 为连续序号 */
+/** 按 order 排序：「餐饮」强制第一位、系统标签强制最后，并重排 order 为连续序号 */
 export function normalizeCategoryTags(tags: CategoryTag[]): CategoryTag[] {
   const sorted: CategoryTag[] = tags.map((tag: CategoryTag) => cloneTag(tag));
   sorted.sort((left: CategoryTag, right: CategoryTag) => left.order - right.order);
+  const pinnedTags: CategoryTag[] = [];
   const ordered: CategoryTag[] = [];
   const systemTags: CategoryTag[] = [];
   sorted.forEach((tag: CategoryTag) => {
     if (tag.kind === 'system') {
       systemTags.push(tag);
+    } else if (tag.id === PINNED_TAG_ID) {
+      pinnedTags.push(tag);
     } else {
       ordered.push(tag);
     }
   });
-  systemTags.forEach((tag: CategoryTag) => ordered.push(tag));
-  ordered.forEach((tag: CategoryTag, index: number) => {
+  const result: CategoryTag[] = [];
+  pinnedTags.forEach((tag: CategoryTag) => result.push(tag));
+  ordered.forEach((tag: CategoryTag) => result.push(tag));
+  systemTags.forEach((tag: CategoryTag) => result.push(tag));
+  result.forEach((tag: CategoryTag, index: number) => {
     tag.order = index;
   });
-  return ordered;
+  return result;
 }
 
 /** 补齐缺失的系统标签，保证「其他」始终存在且排在最后 */
@@ -226,6 +234,11 @@ export function visibleCategoryTags(tags: CategoryTag[]): CategoryTag[] {
   return visible;
 }
 
+/** 固定第一位的「餐饮」标签 */
+export function pinnedCategoryTag(tags: CategoryTag[]): CategoryTag | undefined {
+  return findCategoryTag(tags, PINNED_TAG_ID);
+}
+
 export function findCategoryTag(tags: CategoryTag[], id: string): CategoryTag | undefined {
   for (const tag of tags) {
     if (tag.id === id) {
@@ -335,6 +348,10 @@ export function reorderCategoryTags(tags: CategoryTag[], orderedIds: string[]): 
     const leftOrder = positions.has(left.id) ? (positions.get(left.id) as number) : Number.MAX_SAFE_INTEGER;
     const rightOrder = positions.has(right.id) ? (positions.get(right.id) as number) : Number.MAX_SAFE_INTEGER;
     return leftOrder - rightOrder;
+  });
+  // 必须先把 order 重写为新位置，否则 normalizeCategoryTags 会按旧 order 排回原顺序
+  sorted.forEach((tag: CategoryTag, index: number) => {
+    tag.order = index;
   });
   return normalizeCategoryTags(sorted);
 }

@@ -5,10 +5,12 @@ import { PageHeader } from '../../components/PageHeader';
 import {
   CategoryTag,
   MAX_TAG_COUNT,
+  PINNED_TAG_ID,
   addCategoryTag,
   deleteCategoryTag,
   loadCategoryTags,
   renameCategoryTag,
+  pinnedCategoryTag,
   reorderCategoryTags,
   saveCategoryTags
 } from '../../services/CategoryTagStore';
@@ -43,15 +45,24 @@ export struct TagManagePage {
     }
   }
 
-  /** 可拖动的标签（「其他」单独固定展示） */
+  /** 可拖动的标签（「餐饮」固定第一位、「其他」固定最后，均单独展示） */
   private draggableTags(): CategoryTag[] {
     const result: CategoryTag[] = [];
     this.tags.forEach((tag: CategoryTag) => {
-      if (tag.kind !== 'system') {
+      if (tag.kind !== 'system' && tag.id !== PINNED_TAG_ID) {
         result.push(tag);
       }
     });
     return result;
+  }
+
+  private pinnedTag(): CategoryTag | undefined {
+    return pinnedCategoryTag(this.tags);
+  }
+
+  private pinnedTagName(): string {
+    const tag = this.pinnedTag();
+    return tag === undefined ? '餐饮' : tag.name;
   }
 
   private systemTag(): CategoryTag | undefined {
@@ -187,7 +198,7 @@ export struct TagManagePage {
         onBack: () => this.onBack()
       });
       Column({ space: 10 }) {
-        Text('拖动标签可调整顺序，编辑页默认展示前 3 个。预置标签可改名不可删除，「其他」固定最后。')
+        Text('拖动标签可调整顺序，编辑页默认展示前 3 个。「餐饮」固定第一位、「其他」固定最后，预置标签可改名不可删除。')
           .fontSize(12)
           .fontColor(AppTheme.textSecondary);
         Row({ space: 8 }) {
@@ -223,6 +234,19 @@ export struct TagManagePage {
       .width('100%')
       .alignItems(HorizontalAlign.Start)
       .padding({ left: 18, right: 18, top: 4, bottom: 10 });
+
+      if (this.pinnedTag() !== undefined) {
+        Column({ space: 6 }) {
+          this.tagRow(this.pinnedTag() as CategoryTag);
+          Text('「' + this.pinnedTagName() + '」固定第一位，不可拖动、不可删除。')
+            .width('100%')
+            .fontSize(11)
+            .fontColor(AppTheme.textMuted);
+        }
+        .width('100%')
+        .alignItems(HorizontalAlign.Start)
+        .padding({ left: 18, right: 18, bottom: 8 });
+      }
 
       List({ space: 8 }) {
         ForEach(this.draggableTags(), (tag: CategoryTag) => {
