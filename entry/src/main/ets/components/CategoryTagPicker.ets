@@ -14,7 +14,7 @@ import {
  */
 @Component
 export struct CategoryTagPicker {
-  @Prop selected: string = '';
+  @Prop @Watch('onSelectedChanged') selected: string = '';
   @Prop disabled: boolean = false;
   @Watch('onTagRevisionChanged')
   @Prop tagRevision: number = 0;
@@ -24,9 +24,17 @@ export struct CategoryTagPicker {
   @State private tags: CategoryTag[] = [];
   @State private sheetVisible: boolean = false;
   @State private loadError: string = '';
+  /** 组件内部选中态：点击后立即高亮，不必等父组件回传 */
+  @State private current: string = '';
+  private lastPickAt: number = 0;
 
   aboutToAppear(): void {
+    this.current = this.selected;
     void this.reloadTags();
+  }
+
+  private onSelectedChanged(): void {
+    this.current = this.selected;
   }
 
   private onTagRevisionChanged(): void {
@@ -46,12 +54,12 @@ export struct CategoryTagPicker {
   /** chip 行展示的标签：默认前 3 个；选中项不在其中时用它替换最后一格，避免看不到当前分类 */
   private chipTags(): CategoryTag[] {
     const baseTags = visibleCategoryTags(this.tags);
-    if (this.selected.length === 0 || this.legacyTagName().length > 0) {
+    if (this.current.length === 0 || this.legacyTagName().length > 0) {
       return baseTags;
     }
     let selectedVisible: boolean = false;
     baseTags.forEach((tag: CategoryTag) => {
-      if (tag.name === this.selected) {
+      if (tag.name === this.current) {
         selectedVisible = true;
       }
     });
@@ -60,7 +68,7 @@ export struct CategoryTagPicker {
     }
     let selectedTag: CategoryTag | undefined = undefined;
     this.tags.forEach((tag: CategoryTag) => {
-      if (tag.name === this.selected) {
+      if (tag.name === this.current) {
         selectedTag = tag;
       }
     });
@@ -77,22 +85,29 @@ export struct CategoryTagPicker {
 
   /** 编辑历史账目时，原分类可能已不在标签列表中，需要单独标记 */
   private legacyTagName(): string {
-    if (this.selected.length === 0) {
+    if (this.current.length === 0) {
       return '';
     }
     let matched: boolean = false;
     this.tags.forEach((tag: CategoryTag) => {
-      if (tag.name === this.selected) {
+      if (tag.name === this.current) {
         matched = true;
       }
     });
-    return matched ? '' : this.selected;
+    return matched ? '' : this.current;
   }
 
   private select(name: string): void {
-    if (this.disabled || name.length === 0) {
+    if (this.disabled || name.length === 0 || name === this.current) {
       return;
     }
+    // chip 会因选中态变化而重建，重建瞬间可能重放一次点击，这里忽略紧邻的重复选择
+    const now: number = Date.now();
+    if (now - this.lastPickAt < 300) {
+      return;
+    }
+    this.lastPickAt = now;
+    this.current = name;
     this.onChange(name);
   }
 
@@ -130,32 +145,10 @@ export struct CategoryTagPicker {
         .border({ width: 1, color: AppTheme.brandPrimary });
       }
       Row({ space: 8 }) {
-        ForEach(this.chipTags(), (tag: CategoryTag) => {
-          // 内联渲染：@Builder 按值传参不会建立状态依赖，会导致选中态不刷新
-          Row({ space: 5 }) {
-            Circle({ width: 7, height: 7 })
-              .fill(this.selected === tag.name ? '#FFFFFF' : tag.color);
-            Text(tag.name)
-              .fontSize(14)
-              .fontColor(this.selected === tag.name ? '#FFFFFF' : AppTheme.textBody)
-              .maxLines(1)
-              .textOverflow({ overflow: TextOverflow.Ellipsis })
-              .layoutWeight(1)
-              .textAlign(TextAlign.Center);
-          }
-          .layoutWeight(1)
-          .height(36)
-          .padding({ left: 6, right: 6 })
-          .justifyContent(FlexAlign.Center)
-          .backgroundColor(this.selected === tag.name ? AppTheme.brandPrimary : AppTheme.surfaceCard)
-          .borderRadius(18)
-          .border({
-            width: 1,
-            color: this.selected === tag.name ? AppTheme.brandPrimary : AppTheme.borderSubtle
-          })
-          .enabled(!this.disabled)
-          .onClick(() => this.select(tag.name));
-        }, (tag: CategoryTag) => tag.id + tag.name + (this.selected === tag.name ? '-on' : '-off'));
+        // 按索引渲染固定 3 格：避免 ForEach 因选中态变化重建时重放点击事件
+        this.chipAt(0);
+        this.chipAt(1);
+        this.chipAt(2);
         if (this.tags.length > VISIBLE_TAG_COUNT) {
           this.moreChip();
         }
@@ -173,6 +166,35 @@ export struct CategoryTagPicker {
         this.sheetVisible = false;
       }
     });
+  }
+
+  @Builder
+  private chipAt(index: number) {
+    if (index < this.chipTags().length) {
+      Row({ space: 5 }) {
+        Circle({ width: 7, height: 7 })
+          .fill(this.chipTags()[index].name === this.current ? '#FFFFFF' : this.chipTags()[index].color);
+        Text(this.chipTags()[index].name)
+          .fontSize(14)
+          .fontColor(this.chipTags()[index].name === this.current ? '#FFFFFF' : AppTheme.textBody)
+          .maxLines(1)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+          .layoutWeight(1)
+          .textAlign(TextAlign.Center);
+      }
+      .layoutWeight(1)
+      .height(36)
+      .padding({ left: 6, right: 6 })
+      .justifyContent(FlexAlign.Center)
+      .backgroundColor(this.chipTags()[index].name === this.current ? AppTheme.brandPrimary : AppTheme.surfaceCard)
+      .borderRadius(18)
+      .border({
+        width: 1,
+        color: this.chipTags()[index].name === this.current ? AppTheme.brandPrimary : AppTheme.borderSubtle
+      })
+      .enabled(!this.disabled)
+      .onClick(() => this.select(this.chipTags()[index].name));
+    }
   }
 
   @Builder
@@ -207,10 +229,10 @@ export struct CategoryTagPicker {
           GridItem() {
             Row({ space: 5 }) {
               Circle({ width: 7, height: 7 })
-                .fill(this.selected === tag.name ? '#FFFFFF' : tag.color);
+                .fill(this.current === tag.name ? '#FFFFFF' : tag.color);
               Text(tag.name)
                 .fontSize(14)
-                .fontColor(this.selected === tag.name ? '#FFFFFF' : AppTheme.textBody)
+                .fontColor(this.current === tag.name ? '#FFFFFF' : AppTheme.textBody)
                 .maxLines(1)
                 .textOverflow({ overflow: TextOverflow.Ellipsis })
                 .layoutWeight(1)
@@ -220,11 +242,11 @@ export struct CategoryTagPicker {
             .height(40)
             .padding({ left: 6, right: 6 })
             .justifyContent(FlexAlign.Center)
-            .backgroundColor(this.selected === tag.name ? AppTheme.brandPrimary : AppTheme.surfaceCard)
+            .backgroundColor(this.current === tag.name ? AppTheme.brandPrimary : AppTheme.surfaceCard)
             .borderRadius(20)
             .border({
               width: 1,
-              color: this.selected === tag.name ? AppTheme.brandPrimary : AppTheme.borderSubtle
+              color: this.current === tag.name ? AppTheme.brandPrimary : AppTheme.borderSubtle
             })
             .enabled(!this.disabled)
             .onClick(() => {
@@ -232,7 +254,7 @@ export struct CategoryTagPicker {
               this.sheetVisible = false;
             });
           }
-        }, (tag: CategoryTag) => tag.id + tag.name + (this.selected === tag.name ? '-on' : '-off'));
+        }, (tag: CategoryTag) => tag.id + tag.name + (this.current === tag.name ? '-on' : '-off'));
       }
       .width('100%')
       .layoutWeight(1)
