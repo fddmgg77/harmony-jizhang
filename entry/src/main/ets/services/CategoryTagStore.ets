@@ -42,8 +42,9 @@ const PRESET_TAG_NAMES: string[] = ['餐饮', '买菜', '购物', '汽车', '电
 
 /** 系统标签名，固定排最后且不可改名、不可删除 */
 export const OTHER_TAG_NAME: string = '其他';
-/** 新建账目默认选中的分类 */
+/** 新建账目默认选中的分类（「餐饮」标签，改名后按当前名称取） */
 export const DEFAULT_TAG_NAME: string = '餐饮';
+const DEFAULT_TAG_ID: string = 'preset-1';
 /** 编辑页默认展示的标签数量，超出部分收进「加载全部」 */
 export const VISIBLE_TAG_COUNT: number = 3;
 /** 超过该数量时提示用户精简，不做硬性拦截 */
@@ -205,6 +206,16 @@ export async function saveCategoryTags(context: common.Context, tags: CategoryTa
   await store.flush();
 }
 
+/** 新建账目应选中的分类：跟随「餐饮」标签的当前名称，标签被改名后不会落到已停用的旧名 */
+export function defaultCategoryName(tags: CategoryTag[]): string {
+  const defaultTag = findCategoryTag(tags, DEFAULT_TAG_ID);
+  if (defaultTag !== undefined) {
+    return defaultTag.name;
+  }
+  const visible = visibleCategoryTags(tags);
+  return visible.length > 0 ? visible[0].name : OTHER_TAG_NAME;
+}
+
 /** 默认展示的前 3 个标签 */
 export function visibleCategoryTags(tags: CategoryTag[]): CategoryTag[] {
   const normalized = normalizeCategoryTags(tags);
@@ -256,7 +267,7 @@ export function addCategoryTag(tags: CategoryTag[], name: string): CategoryTagRe
     }
   }
   normalized.splice(insertIndex, 0, {
-    id: 'custom-' + Date.now().toString(),
+    id: 'custom-' + Date.now().toString() + '-' + Math.floor(Math.random() * 1000).toString(),
     name: trimmed,
     color: PALETTE[normalized.length % PALETTE.length],
     kind: 'custom',

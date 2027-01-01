@@ -1,6 +1,7 @@
 import { AccountingType, EntryDirection } from '../../model/LedgerModels';
 import { AppTheme } from '../../model/AppTheme';
 import { PageHeader } from '../../components/PageHeader';
+import { CategoryTagPicker } from '../../components/CategoryTagPicker';
 
 @Component
 export struct LedgerEditorView {
@@ -17,6 +18,7 @@ export struct LedgerEditorView {
   @Prop dateError: string = '';
   @Prop amountError: string = '';
   @Prop saving: boolean = false;
+  @Prop tagRevision: number = 0;
 
   private scroller: Scroller = new Scroller();
 
@@ -27,6 +29,7 @@ export struct LedgerEditorView {
   onDirectionChange: (direction: EntryDirection) => void = (_direction: EntryDirection) => {};
   onAccountingTypeChange: (type: AccountingType) => void = (_type: AccountingType) => {};
   onFixedExpenseChange: (isFixedExpense: boolean) => void = (_isFixedExpense: boolean) => {};
+  onOpenTagManage: () => void = () => {};
 
   build() {
     Column() {
@@ -61,7 +64,13 @@ export struct LedgerEditorView {
               .onClick(() => this.onDirectionChange('income'));
           }
           .width('100%');
-          this.inputField('分类', this.category, 'category');
+          CategoryTagPicker({
+            selected: this.category,
+            disabled: this.saving,
+            tagRevision: this.tagRevision,
+            onChange: (name: string) => this.onFieldChange('category', name),
+            onOpenTagManage: () => this.onOpenTagManage()
+          });
           if (this.entryDirection === 'expense') {
             Text('记账类型')
               .fontSize(14)

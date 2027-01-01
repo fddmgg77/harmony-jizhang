@@ -14,6 +14,8 @@ import {
   parseDateTime
 } from '../../model/LedgerModels';
 import { LedgerEditorView } from './LedgerEditorView';
+import { common } from '@kit.AbilityKit';
+import { DEFAULT_TAG_NAME, defaultCategoryName, loadCategoryTags } from '../../services/CategoryTagStore';
 
 @Component
 export struct LedgerEditorPage {
@@ -22,8 +24,10 @@ export struct LedgerEditorPage {
   @Prop sessionRevision: number = 0;
   @Watch('onBackRequestChanged')
   @Prop backRequestRevision: number = 0;
+  @Prop tagRevision: number = 0;
 
   onBack: () => void = () => {};
+  onOpenTagManage: () => void = () => {};
   onSave: (entry: LedgerEntry, isEditing: boolean) => Promise<boolean> =
     (_entry: LedgerEntry, _isEditing: boolean) => Promise.resolve(false);
 
@@ -40,7 +44,7 @@ export struct LedgerEditorPage {
   @State private formDirection: EntryDirection = 'expense';
   @State private formAccountingType: AccountingType = 'normal';
   @State private formIsFixedExpense: boolean = false;
-  @State private formCategory: string = '其他';
+  @State private formCategory: string = DEFAULT_TAG_NAME;
   @State private formNote: string = '';
   private handledSessionRevision: number = -1;
 
@@ -84,8 +88,9 @@ export struct LedgerEditorPage {
       this.formDirection = 'expense';
       this.formAccountingType = 'normal';
       this.formIsFixedExpense = false;
-      this.formCategory = '其他';
+      this.formCategory = DEFAULT_TAG_NAME;
       this.formNote = '';
+      void this.applyDefaultCategory();
       return;
     }
     this.editingId = this.editingEntry.id;
@@ -99,6 +104,19 @@ export struct LedgerEditorPage {
     this.formIsFixedExpense = isFixedExpense(this.editingEntry);
     this.formCategory = this.editingEntry.category;
     this.formNote = this.editingEntry.note;
+  }
+
+  /** 默认分类跟随「餐饮」标签的当前名称，避免标签改名后新账目落到已停用的分类 */
+  private async applyDefaultCategory(): Promise<void> {
+    try {
+      const context = this.getUIContext().getHostContext() as common.Context;
+      const name = defaultCategoryName(await loadCategoryTags(context));
+      if (this.editingId.length === 0 && !this.editorDirty && name.length > 0) {
+        this.formCategory = name;
+      }
+    } catch (_error) {
+      // 读取标签失败时保留兜底默认值
+    }
   }
 
   build() {
@@ -128,7 +146,9 @@ export struct LedgerEditorPage {
       dateError: this.editorDateError,
       amountError: this.editorAmountError,
       saving: this.saving,
+      tagRevision: this.tagRevision,
       onBack: () => this.requestLeaveEditor(),
+      onOpenTagManage: () => this.onOpenTagManage(),
       onSave: () => {
         void this.saveEditor();
       },

@@ -14,6 +14,7 @@ import {
 } from '../model/LedgerModels';
 import { LedgerEditorPage } from './ledger/LedgerEditorPage';
 import { CreditHistoryPage } from './ledger/CreditHistoryPage';
+import { TagManagePage } from './settings/TagManagePage';
 import type { CreditHistoryRule } from '../services/CreditHistory';
 import { LedgerTabPage } from './ledger/LedgerTabPage';
 import type { LedgerScreen } from './ledger/LedgerTabPage';
@@ -67,6 +68,8 @@ struct Index {
   @State private pendingDeleteId: string = '';
   @State private entryActionSaving: boolean = false;
   @State private creditHistoryRule: CreditHistoryRule | undefined = undefined;
+  @State private tagManageOpen: boolean = false;
+  @State private tagRevision: number = 0;
   @State private creditHistorySaving: boolean = false;
   @State private creditHistoryUndoCount: number = 0;
   @State private settingsBusy: boolean = false;
@@ -141,6 +144,11 @@ struct Index {
 
   onBackPress(): boolean {
     if (this.settingsBusy) { return true; }
+    if (this.tagManageOpen) {
+      this.tagManageOpen = false;
+      this.tagRevision++;
+      return true;
+    }
     if (this.creditHistoryRule !== undefined) {
       if (!this.creditHistorySaving) {
         this.creditHistoryRule = undefined;
@@ -216,7 +224,7 @@ struct Index {
         .height('100%')
         .barMode(BarMode.Fixed)
         .scrollable(false)
-        .enabled(this.creditHistoryRule === undefined && !this.settingsBusy)
+        .enabled(this.creditHistoryRule === undefined && !this.settingsBusy && !this.tagManageOpen)
         .barHeight(this.shareImportMode || this.screen === 'editor' || this.screen === 'import' ? 0 : 60)
         .barBackgroundColor(AppTheme.surfaceCard)
         .divider({ strokeWidth: 0.5, color: AppTheme.borderSubtle, startMargin: 0, endMargin: 0 })
@@ -256,6 +264,16 @@ struct Index {
             onApply: (entries: LedgerEntry[]) => this.applyCreditHistory(entries)
           });
         }
+        if (this.tagManageOpen) {
+          TagManagePage({
+            onBack: () => {
+              this.tagManageOpen = false;
+              this.tagRevision++;
+            },
+            onRenameCategory: (previousName: string, nextName: string) =>
+              this.renameCategory(previousName, nextName)
+          });
+        }
       }
     }
     .width('100%')
@@ -288,6 +306,9 @@ struct Index {
       onStartImport: () => this.openOcrImport(),
       onCycleStartDayChange: (day: number) => {
         void this.changeCycleStartDay(day);
+      },
+      onOpenTagManage: () => {
+        this.tagManageOpen = true;
       },
       onListEntries: () => this.repository.listEntries(),
       onOpenCreditHistory: (rule: CreditHistoryRule) => { this.creditHistoryRule = rule; },
@@ -368,6 +389,10 @@ struct Index {
       editingEntry: this.findEntry(this.editingId),
       sessionRevision: this.editorSessionRevision,
       backRequestRevision: this.editorBackRequestRevision,
+      tagRevision: this.tagRevision,
+      onOpenTagManage: () => {
+        this.tagManageOpen = true;
+      },
       onBack: () => this.closeEditor(),
       onSave: (entry: LedgerEntry, isEditing: boolean) => this.saveEditor(entry, isEditing)
     });
@@ -574,6 +599,11 @@ struct Index {
       const businessError = error as BusinessError;
       this.showToast('保存周期起始日失败：' + businessError.message);
     }
+  }
+
+  private async renameCategory(previousName: string, nextName: string): Promise<void> {
+    await this.repository.renameCategory(previousName, nextName);
+    await this.reloadEntriesSafely();
   }
 
   private sourceLabel(source: EntrySource): string {

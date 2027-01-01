@@ -30,6 +30,7 @@ export struct LedgerSettingsPage {
   onBack: () => void = () => {};
   onCycleStartDayChange: (day: number) => void = (_day: number) => {};
   onOpenOcrRules: () => void = () => {};
+  onOpenTagManage: () => void = () => {};
   onListEntries: () => Promise<LedgerEntry[]> = () => Promise.resolve([]);
   onSaveCsvEntries: (entries: LedgerEntry[], duplicateCount: number, invalidCount: number) => Promise<void> =
     (_entries: LedgerEntry[], _duplicateCount: number, _invalidCount: number) => Promise.resolve();
@@ -55,6 +56,7 @@ export struct LedgerSettingsPage {
         onUndoCreditHistory: () => { void this.undoCreditHistory(); },
         onBack: () => this.onBack(),
         onOpenOcrRules: () => this.onOpenOcrRules(),
+        onOpenTagManage: () => this.onOpenTagManage(),
         onExportCsv: () => {
           void this.exportCsv();
         },

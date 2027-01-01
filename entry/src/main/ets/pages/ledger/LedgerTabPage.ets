@@ -30,6 +30,7 @@ export struct LedgerTabPage {
     (_entry: LedgerEntry | undefined, _fromStatistics: boolean) => {};
   onStartImport: () => void = () => {};
   onCycleStartDayChange: (day: number) => void = (_day: number) => {};
+  onOpenTagManage: () => void = () => {};
   onListEntries: () => Promise<LedgerEntry[]> = () => Promise.resolve([]);
   onOpenCreditHistory: (rule: CreditHistoryRule) => void = (_rule: CreditHistoryRule) => {};
   @Prop creditHistoryUndoCount: number = 0;
@@ -94,6 +95,7 @@ export struct LedgerTabPage {
         onOpenOcrRules: () => {
           this.screen = 'ocrRules';
         },
+        onOpenTagManage: () => this.onOpenTagManage(),
         onListEntries: () => this.onListEntries(),
         onSaveCsvEntries: (entries: LedgerEntry[], duplicateCount: number, invalidCount: number) =>
           this.onSaveCsvEntries(entries, duplicateCount, invalidCount),

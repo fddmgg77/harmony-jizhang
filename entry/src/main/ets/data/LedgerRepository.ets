@@ -329,6 +329,23 @@ export class LedgerRepository {
     this.emitLedgerEntriesChanged();
   }
 
+  /** 分类改名后同步历史账目，返回受影响的账目数量 */
+  async renameCategory(previousName: string, nextName: string): Promise<number> {
+    if (previousName.length === 0 || previousName === nextName) {
+      return 0;
+    }
+    const store = this.requireStore();
+    const predicates = new relationalStore.RdbPredicates('ledger_entries');
+    predicates.equalTo('category', previousName);
+    const changed = await store.update({ category: nextName }, predicates);
+    if (changed > 0) {
+      // 批量标记的撤销快照记录了旧分类，改名后无法再匹配，清空避免撤销错乱。
+      await store.executeSql('DELETE FROM credit_history_undo');
+      this.emitLedgerEntriesChanged();
+    }
+    return changed;
+  }
+
   async deleteEntry(id: string): Promise<void> {
     const store = this.requireStore();
     const predicates = new relationalStore.RdbPredicates('ledger_entries');

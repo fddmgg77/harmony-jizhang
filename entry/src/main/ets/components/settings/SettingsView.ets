@@ -15,6 +15,7 @@ export struct SettingsView {
   onBack: () => void = () => {};
   onCycleStartDayChange: (day: number) => void = (_day: number) => {};
   onOpenOcrRules: () => void = () => {};
+  onOpenTagManage: () => void = () => {};
   onOpenHelp: () => void = () => {};
   onExportCsv: () => void = () => {};
   onImportCsv: () => void = () => {};
@@ -84,6 +85,26 @@ export struct SettingsView {
               .backgroundColor('#E9F1FF')
               .fontColor('#2457C5')
               .onClick(() => this.onOpenOcrRules());
+          }
+          .width('100%')
+          .alignItems(HorizontalAlign.Start)
+          .padding(16)
+          .backgroundColor('#FFFFFF')
+          .borderRadius(14);
+
+          Column({ space: 8 }) {
+            Text('分类标签')
+              .fontSize(17)
+              .fontWeight(FontWeight.Bold)
+              .fontColor('#172B4D');
+            Text('维护记账时可选的分类标签：预置标签可改名、自建标签可删除，可拖动调整顺序，编辑页默认展示前 3 个。')
+              .fontSize(13)
+              .fontColor('#52606D');
+            Button('管理标签')
+              .width('100%')
+              .backgroundColor('#E9F1FF')
+              .fontColor('#2457C5')
+              .onClick(() => this.onOpenTagManage());
           }
           .width('100%')
           .alignItems(HorizontalAlign.Start)
