@@ -1,6 +1,6 @@
 import type { DraftEntry, EntryDirection, EntrySource, ImportSource, LedgerEntry } from '../model/LedgerModels';
 import { makeId, parseAmountFen, parseDateTime } from '../model/LedgerModels';
-import type { DraftValidationError, OcrLine, OcrRecognizedPage, OcrImportResult, UnclassifiedOcrPage } from '../model/OcrModels';
+import type { DraftValidationError, OcrLine, OcrRecognizedPage, OcrImportResult } from '../model/OcrModels';
 import { IcbcParser } from './IcbcParser';
 import { GenericOcrParser } from './GenericOcrParser';
 import { OcrSourceDetector } from './OcrSourceDetector';
@@ -47,21 +47,42 @@ export class OcrImportCoordinator {
   static parsePages(pages: OcrRecognizedPage[], existing: LedgerEntry[], rules: OcrRule[]): OcrImportResult {
     const drafts: DraftEntry[] = [];
     const rawPages: string[] = [];
-    const unclassifiedPages: UnclassifiedOcrPage[] = [];
+    const skippedPages: number[] = [];
     pages.forEach((page: OcrRecognizedPage) => {
       const selectedRule = OcrSourceDetector.detect(page.rawText, rules);
       if (selectedRule === undefined) {
-        if (page.rawText.indexOf('识别失败：') !== 0) {
-          unclassifiedPages.push({
-            pageNumber: page.pageNumber,
-            lines: page.lines,
-            captureTime: page.captureTime,
-            imageWidth: page.imageWidth
-          });
-          rawPages.push('截图 ' + page.pageNumber + '（来源待确认）\n' + page.rawText);
-        } else {
+        if (page.rawText.indexOf('识别失败：') === 0) {
           rawPages.push('截图 ' + page.pageNumber + '\n' + page.rawText);
+          return;
         }
+        // 来源不明：依次用各来源规则试解析，取记录最多的一次
+        const fallbackSources: ImportSource[] = [];
+        rules.forEach((rule: OcrRule) => {
+          if (rule.enabled && fallbackSources.indexOf(rule.source) < 0) {
+            fallbackSources.push(rule.source);
+          }
+        });
+        let bestDrafts: DraftEntry[] = [];
+        let bestSource: ImportSource | undefined = undefined;
+        fallbackSources.forEach((source: ImportSource) => {
+          const parsed = OcrImportCoordinator.parsePage(page.lines, source, existing, rules, drafts,
+            page.captureTime, page.imageWidth);
+          if (parsed.length > bestDrafts.length) {
+            bestDrafts = parsed;
+            bestSource = source;
+          }
+        });
+        if (bestSource === undefined || bestDrafts.length === 0) {
+          skippedPages.push(page.pageNumber);
+          rawPages.push('截图 ' + page.pageNumber + '（未能识别，已跳过）\n' + page.rawText);
+          return;
+        }
+        bestDrafts.forEach((draft: DraftEntry) => {
+          drafts.push(draft);
+        });
+        const bestRule = rules.find((rule: OcrRule) => rule.source === bestSource);
+        const bestLabel = bestRule === undefined ? String(bestSource) : sourceLabel(bestRule);
+        rawPages.push('截图 ' + page.pageNumber + '（自动识别为 ' + bestLabel + '）\n' + page.rawText);
         return;
       }
       const parsed = OcrImportCoordinator.parsePage(page.lines, selectedRule.source, existing, rules, drafts,
@@ -74,7 +95,7 @@ export class OcrImportCoordinator {
     return {
       drafts: drafts,
       rawText: rawPages.join('\n\n'),
-      unclassifiedPages: unclassifiedPages
+      skippedPages: skippedPages
     };
   }
 
@@ -156,15 +177,8 @@ export class OcrImportCoordinator {
         validationErrors.push({ id: draft.id, message: messages.join('；') });
         continue;
       }
-      if (draft.direction === undefined || draft.merchant.trim().length === 0) {
-        const messages: string[] = [];
-        if (draft.direction === undefined) {
-          messages.push('请选择收入或支出');
-        }
-        if (draft.merchant.trim().length === 0) {
-          messages.push('请填写商户或摘要');
-        }
-        validationErrors.push({ id: draft.id, message: messages.join('；') });
+      if (draft.merchant.trim().length === 0) {
+        validationErrors.push({ id: draft.id, message: '请填写商户或摘要' });
         continue;
       }
       if (firstSelectedAt === undefined) {
@@ -209,8 +223,8 @@ export class OcrImportCoordinator {
         happenedAt: happenedAt,
         hasTime: draft.hasTime,
         amountFen: amountFen,
-        direction: draft.direction,
-        accountingType: draft.direction === 'expense' ? draft.accountingType : 'normal',
+        direction: 'expense',
+        accountingType: draft.accountingType,
         provenance: draft.provenance ?? { method: 'ocr', basis: '截图识别，保存前经人工复核' },
         source: draft.source,
         merchant: draft.merchant.trim(),

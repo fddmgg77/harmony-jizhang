@@ -469,10 +469,9 @@ export class GenericOcrParser {
       const refund = matchesOcrPatterns(context, rule.refundPatterns);
       const warnings: string[] = [];
       if (refund) {
-        direction = undefined;
-        warnings.push('识别到退款，请确认收入或支出方向');
+        direction = 'expense';
       } else if (direction === undefined) {
-        warnings.push('金额方向不明确，请选择收入或支出');
+        direction = 'expense';
       }
       if (merchant.length === 0) {
         warnings.push('未识别到商户或摘要');

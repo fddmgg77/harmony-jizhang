@@ -22,22 +22,11 @@ export interface OcrRecognitionResult {
   pages: OcrRecognizedPage[];
 }
 
-export interface UnclassifiedOcrPage {
-  pageNumber: number;
-  lines: OcrLine[];
-  captureTime?: number;
-  imageWidth?: number;
-}
-
-export interface OcrSourceOption {
-  id: string;
-  name: string;
-}
-
 export interface OcrImportResult {
   drafts: DraftEntry[];
   rawText: string;
-  unclassifiedPages: UnclassifiedOcrPage[];
+  /** 无法识别来源、自动兜底也解析不出账目的截图页码 */
+  skippedPages: number[];
 }
 
 export interface DraftValidationError {

@@ -1,5 +1,5 @@
-import { DraftEntry, EntryDirection, EntrySource, ImportSource } from '../../model/LedgerModels';
-import { DraftValidationError, OcrSourceOption, UnclassifiedOcrPage } from '../../model/OcrModels';
+import { DraftEntry, EntryDirection, EntrySource } from '../../model/LedgerModels';
+import { DraftValidationError } from '../../model/OcrModels';
 import { CategoryTagPicker } from '../../components/CategoryTagPicker';
 
 type DraftTextField = 'merchant' | 'dateText' | 'amountText' | 'category';
@@ -101,8 +101,7 @@ struct DraftCard {
 @Component
 export struct OcrImportView {
   @Prop drafts: DraftEntry[] = [];
-  @Prop unclassifiedPages: UnclassifiedOcrPage[] = [];
-  @Prop sourceOptions: OcrSourceOption[] = [];
+  @Prop skippedCount: number = 0;
   @Prop rawText: string = '';
   @Prop loading: boolean = false;
   @Prop saving: boolean = false;
@@ -121,7 +120,6 @@ export struct OcrImportView {
   onToggleDraft: (id: string) => void = (_id: string) => {};
   onDirectionChange: (id: string, direction: EntryDirection) => void = (_id: string, _direction: EntryDirection) => {};
   onTextChange: (id: string, field: string, value: string) => void = (_id: string, _field: string, _value: string) => {};
-  onResolvePage: (pageNumber: number, source?: ImportSource) => void = (_pageNumber: number, _source?: ImportSource) => {};
 
   build() {
     Column() {
@@ -138,7 +136,7 @@ export struct OcrImportView {
         Blank();
         Button(this.saving ? '保存中…' :
           this.selectedDraftCount > 0 ? '确认入账（' + this.selectedDraftCount + '）' : '确认入账')
-          .enabled(!this.saving && !this.loading && this.unclassifiedPages.length === 0 && this.selectedDraftCount > 0)
+          .enabled(!this.saving && !this.loading && this.selectedDraftCount > 0)
           .backgroundColor('#2857C5')
           .fontColor('#FFFFFF')
           .onClick(() => this.onSave());
@@ -179,7 +177,7 @@ export struct OcrImportView {
               .fontWeight(FontWeight.Bold)
               .fontColor('#172B4D');
             Text('已选 ' + this.selectedDraftCount + ' 笔' +
-              (this.unclassifiedPages.length > 0 ? ' · ' + this.unclassifiedPages.length + ' 张截图待选来源' : ''))
+              (this.skippedCount > 0 ? ' · ' + this.skippedCount + ' 张截图已跳过' : ''))
               .fontSize(12)
               .fontColor('#52606D');
           }
@@ -189,16 +187,13 @@ export struct OcrImportView {
           .backgroundColor('#E9F1FF')
           .borderRadius(12);
 
-          if (this.unclassifiedPages.length > 0) {
-            Text('以下截图来源不明确，请选择平台；跳过的截图不会入账。')
+          if (this.skippedCount > 0) {
+            Text(this.skippedCount + ' 张截图未能识别来源，已跳过。可展开识别原文查看该截图文字。')
               .fontSize(13)
               .fontColor('#8A4B08');
-            ForEach(this.unclassifiedPages, (page: UnclassifiedOcrPage) => {
-              this.unclassifiedPageCard(page);
-            }, (page: UnclassifiedOcrPage) => String(page.pageNumber));
           }
 
-          if (this.drafts.length === 0 && this.unclassifiedPages.length === 0) {
+          if (this.drafts.length === 0 && this.skippedCount === 0) {
             Text('没有识别到可入账记录。可以展开识别原文，确认截图中是否包含清晰的交易信息。')
               .fontSize(14)
               .fontColor('#7B8794');
@@ -255,31 +250,6 @@ export struct OcrImportView {
     .height('100%')
     .enabled(!this.saving)
     .backgroundColor('#F6F7F9');
-  }
-
-  @Builder
-  private unclassifiedPageCard(page: UnclassifiedOcrPage) {
-    Column({ space: 10 }) {
-      Text('截图 ' + page.pageNumber + '：请选择来源')
-        .fontSize(14)
-        .fontWeight(FontWeight.Bold)
-        .fontColor('#172B4D');
-      Column({ space: 8 }) {
-        ForEach(this.sourceOptions, (source: OcrSourceOption) => {
-          Button(source.name)
-            .width('100%')
-            .onClick(() => this.onResolvePage(page.pageNumber, source.id));
-        }, (source: OcrSourceOption) => source.id);
-        Button('跳过')
-          .width('100%')
-          .onClick(() => this.onResolvePage(page.pageNumber));
-      }
-      .width('100%');
-    }
-    .width('100%')
-    .padding(14)
-    .backgroundColor('#FFF8E8')
-    .borderRadius(12);
   }
 
   private validationErrorFor(id: string): string {

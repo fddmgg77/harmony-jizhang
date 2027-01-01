@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { DraftEntry, EntryDirection, EntrySource, ImportSource, LedgerEntry, hasClockTime } from '../../model/LedgerModels';
-import { DraftValidationError, OcrImportResult, OcrSourceOption, UnclassifiedOcrPage } from '../../model/OcrModels';
+import { DraftEntry, EntryDirection, EntrySource, LedgerEntry, hasClockTime } from '../../model/LedgerModels';
+import { DraftValidationError, OcrImportResult } from '../../model/OcrModels';
 import { OcrImporter } from '../../services/OcrImporter';
 import { OcrDraftConfirmationPlan, OcrImportCoordinator } from '../../services/OcrImportCoordinator';
 import { loadOcrRules } from '../../services/OcrRuleStore';
@@ -36,7 +36,7 @@ export struct OcrImportPage {
     (_plan: OcrDraftConfirmationPlan) => Promise.resolve(DEFAULT_OCR_IMPORT_SAVE_RESULT);
 
   @State private drafts: DraftEntry[] = [];
-  @State private unclassifiedPages: UnclassifiedOcrPage[] = [];
+  @State private skippedPages: number[] = [];
   @State private ocrRawText: string = '';
   @State private ocrLoading: boolean = false;
   @State private saving: boolean = false;
@@ -124,8 +124,7 @@ export struct OcrImportPage {
       Stack() {
         OcrImportView({
           drafts: this.drafts,
-          unclassifiedPages: this.unclassifiedPages,
-          sourceOptions: this.enabledOcrSourceOptions(),
+          skippedCount: this.skippedPages.length,
           rawText: this.ocrRawText,
           loading: this.ocrLoading,
           saving: this.saving,
@@ -150,8 +149,7 @@ export struct OcrImportPage {
           },
           onToggleDraft: (id: string) => this.toggleDraft(id),
           onDirectionChange: (id: string, direction: EntryDirection) => this.setDraftDirection(id, direction),
-          onTextChange: (id: string, field: string, value: string) => this.setDraftText(id, field, value),
-          onResolvePage: (pageNumber: number, source?: ImportSource) => this.resolveUnclassifiedPage(pageNumber, source)
+          onTextChange: (id: string, field: string, value: string) => this.setDraftText(id, field, value)
         });
         if (this.pendingImportDiscardConfirmation) {
           this.discardConfirmationView();
@@ -212,7 +210,7 @@ export struct OcrImportPage {
   }
   private resetImportReview(): void {
     this.drafts = [];
-    this.unclassifiedPages = [];
+    this.skippedPages = [];
     this.ocrRawText = '';
     this.ocrErrorMessage = '';
     this.reviewMessage = '';
@@ -239,7 +237,7 @@ export struct OcrImportPage {
         return;
       }
       if (recognition.pages.length === 0) {
-        if (this.drafts.length === 0 && this.unclassifiedPages.length === 0) {
+        if (this.drafts.length === 0 && this.skippedPages.length === 0) {
           this.onBack();
         }
         this.onToast('未选择截图');
@@ -258,16 +256,16 @@ export struct OcrImportPage {
     }
   }
 
-  /** 只保留支出：收入记录不进复核列表 */
+  /** 只保留支出：收入和退款记录不进复核列表 */
   private expenseOnly(drafts: DraftEntry[]): DraftEntry[] {
-    return drafts.filter((draft: DraftEntry) => draft.direction !== 'income');
+    return drafts.filter((draft: DraftEntry) => draft.direction !== 'income' && !draft.isRefund);
   }
 
   private applyImportResult(result: OcrImportResult): void {
     this.drafts = this.expenseOnly(result.drafts);
-    this.unclassifiedPages = result.unclassifiedPages;
+    this.skippedPages = result.skippedPages;
     this.ocrRawText = result.rawText;
-    this.reviewMessage = this.drafts.length === 0 && result.unclassifiedPages.length === 0 ?
+    this.reviewMessage = this.drafts.length === 0 && result.skippedPages.length === 0 ?
       '没有识别到可入账的账目。日期不明确的记录不会自动补日期。' : '';
     this.draftValidationErrors = [];
   }
@@ -320,7 +318,7 @@ export struct OcrImportPage {
       this.cancelImport();
       return;
     }
-    if (this.drafts.length > 0 || this.unclassifiedPages.length > 0) {
+    if (this.drafts.length > 0) {
       this.pendingImportDiscardConfirmation = true;
       return;
     }
@@ -339,26 +337,6 @@ export struct OcrImportPage {
     if (!this.shareImportMode) {
       this.onBack();
     }
-  }
-
-  private resolveUnclassifiedPage(pageNumber: number, source?: ImportSource): void {
-    if (this.saving) {
-      return;
-    }
-    const page = this.unclassifiedPages.find((item: UnclassifiedOcrPage) => item.pageNumber === pageNumber);
-    if (page === undefined) {
-      return;
-    }
-    if (source !== undefined) {
-      const parsed = OcrImportCoordinator.parsePage(
-        page.lines, source, this.entries, this.ocrRulesSnapshot, this.drafts, page.captureTime, page.imageWidth);
-      const expenseDrafts = this.expenseOnly(parsed);
-      this.drafts = this.drafts.concat(expenseDrafts);
-      this.reviewMessage = expenseDrafts.length === 0 ?
-        '所选来源下没有找到带明确日期的交易记录；请检查原文或跳过该截图。' : '';
-    }
-    this.unclassifiedPages = this.unclassifiedPages.filter((item: UnclassifiedOcrPage) =>
-      item.pageNumber !== pageNumber);
   }
 
   private setDraftText(id: string, field: string, value: string): void {
@@ -463,16 +441,6 @@ export struct OcrImportPage {
   }
 
 
-
-  private enabledOcrSourceOptions(): OcrSourceOption[] {
-    const options: OcrSourceOption[] = [];
-    this.ocrRulesSnapshot.filter((rule: OcrRule) => rule.enabled).forEach((rule: OcrRule) => {
-      if (!options.some((option: OcrSourceOption) => option.id === rule.source)) {
-        options.push({ id: rule.source, name: rule.sourceName ?? rule.name });
-      }
-    });
-    return options;
-  }
 
   @Builder
   private shareImportErrorView() {

@@ -343,12 +343,8 @@ function parseBlock(
     const refund = isRefundBlock(rows, rule);
     const warnings: string[] = [];
     let direction: EntryDirection | undefined = amount.direction;
-    if (refund) {
-      direction = undefined;
-      warnings.push('识别到退款，请确认收入或支出方向');
-    }
-    if (direction === undefined && !refund) {
-      warnings.push('金额方向不明确，请选择收入或支出');
+    if (direction === undefined || refund) {
+      direction = 'expense';
     }
     if (details.merchant.length === 0) {
       warnings.push('未识别到商户或摘要');
