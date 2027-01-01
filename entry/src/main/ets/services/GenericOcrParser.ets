@@ -396,12 +396,32 @@ export class GenericOcrParser {
         return;
       }
 
-      const dateSource = fieldText(contextualRows, 'date', rule, imageWidth);
-      const dateValue = matchOcrPattern(dateSource, rule.datePattern);
+      let dateSource = fieldText(contextualRows, 'date', rule, imageWidth);
+      let dateValue = matchOcrPattern(dateSource, rule.datePattern);
+      let fieldRows = contextualRows;
+      if (dateValue === undefined && rule.record?.mode !== 'anchor') {
+        // 账单列表一项依次是商户、金额、分类、日期，日期离金额行较远；退化到本金额行到下一个金额行之间再找一次
+        const anchorIndex = visualRows.indexOf(anchorRow);
+        const extended: VisualRow[] = [anchorRow];
+        for (let index = anchorIndex + 1; index < visualRows.length; index++) {
+          const row: VisualRow = visualRows[index];
+          if (amountRows.indexOf(row) >= 0) {
+            break;
+          }
+          extended.push(row);
+        }
+        const extendedSource = fieldText(extended, 'date', rule, imageWidth);
+        const extendedValue = matchOcrPattern(extendedSource, rule.datePattern);
+        if (extendedValue !== undefined) {
+          dateValue = extendedValue;
+          dateSource = extendedSource;
+          fieldRows = extended;
+        }
+      }
       if (dateValue === undefined) {
         return;
       }
-      const timeSource = fieldText(contextualRows, 'time', rule, imageWidth) + ' ' + dateSource;
+      const timeSource = fieldText(fieldRows, 'time', rule, imageWidth) + ' ' + dateSource;
       const date = parseConfiguredDate(dateValue, timeSource, captureDate, rule,
         dateContexts[visualRows.indexOf(anchorRow)]);
       if (date === undefined) {
@@ -437,6 +457,7 @@ export class GenericOcrParser {
               !matchesOcrPatterns(row.text, rule.failurePatterns) &&
               !matchesOcrKeyword(row.text, rule.incomeKeywords) &&
               !matchesOcrKeyword(row.text, rule.expenseKeywords) &&
+              mapOcrCategory(row.text, rule) === undefined &&
               !matchesOcrPatterns(row.text, DETAIL_LABEL_PATTERNS)) {
               merchant = row.text.trim();
               break;

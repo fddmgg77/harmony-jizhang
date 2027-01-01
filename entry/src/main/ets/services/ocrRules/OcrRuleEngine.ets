@@ -18,10 +18,31 @@ const ICBC_DATE_PATTERN = String.raw`((?:20\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}�
 const TIME_PATTERN = String.raw`(\d{1,2}[:：]\d{2}(?::\d{2})?)`;
 const DIRECTION_PATTERN = '(收入|收款|入账|支出|付款|消费)';
 const DATE_FORMAT_TOKENS = ['yyyy', 'MM', 'dd', 'HH', 'mm', 'M', 'd'];
-const ALIPAY_CATEGORIES = [
-  '餐饮美食', '日用百货', '交通出行', '数码电器', '服饰装扮', '文化休闲', '商业服务', '信用借还',
-  '充值缴费', '生活服务', '医疗健康', '运动户外', '教育培训', '美容美发', '酒店旅游', '宠物生活',
-  '母婴亲子', '食品酒水', '家居家装', '生活缴费', '公益', '保险', '转账'
+/** 支付宝账单分类映射到应用内的预置标签，未列出的分类走规则的默认分类 */
+const ALIPAY_CATEGORY_MAPPINGS: OcrCategoryMapping[] = [
+  { pattern: '^餐饮美食', category: '餐饮' },
+  { pattern: '^食品酒水', category: '买菜' },
+  { pattern: '^日用百货', category: '购物' },
+  { pattern: '^数码电器', category: '购物' },
+  { pattern: '^服饰装扮', category: '购物' },
+  { pattern: '^家居家装', category: '购物' },
+  { pattern: '^交通出行', category: '交通' },
+  { pattern: '^教育培训', category: '孩子' },
+  { pattern: '^母婴亲子', category: '孩子' },
+  { pattern: '^文化休闲', category: '社交' },
+  { pattern: '^酒店旅游', category: '社交' }
+];
+
+/** 汇总行识别：余额用负向前瞻避开“余额宝-收益发放”这类交易摘要 */
+const DEFAULT_SUMMARY_PATTERNS: string[] = [
+  '收支统计', '月账单', '总支出', '总收入', '本月支出', '本月收入', '合计', '净收入', '余额(?!宝)', '可用金额',
+  '收入.*支出', '支出.*收入', '^\\s*(收入|支出)\\s*[¥￥]?\\s*\\d+(?:[,.]\\d{3})*(?:[,.]\\d{1,2})?\\s*$'
+];
+
+/** 旧版汇总行识别，用于判断内置规则未被修改过并升级 */
+const LEGACY_SUMMARY_PATTERNS: string[] = [
+  '收支统计', '月账单', '总支出', '总收入', '本月支出', '本月收入', '合计', '净收入', '余额', '可用金额',
+  '收入.*支出', '支出.*收入', '^\\s*(收入|支出)\\s*[¥￥]?\\s*\\d+(?:[,.]\\d{3})*(?:[,.]\\d{1,2})?\\s*$'
 ];
 
 function sourceMatchers(source: ImportSource): OcrSourceMatcher[] {
@@ -47,11 +68,6 @@ function sourceMatchers(source: ImportSource): OcrSourceMatcher[] {
     { pattern: '工商银行|工银借记卡|工银信用卡' },
     { pattern: '当页汇总笔数|人民币余额|借记卡\\(i类\\)' }
   ];
-}
-
-function categoryMapping(category: string): OcrCategoryMapping {
-  const mapping: OcrCategoryMapping = { pattern: '^' + category, category: category };
-  return mapping;
 }
 
 function commonRule(
@@ -97,18 +113,19 @@ export function createDefaultOcrRules(): OcrRule[] {
     ['收入', '收款', '入账'], ['支出', '付款', '消费'],
     ['已关闭', '已取消', '支付失败', '交易失败', '已撤销', '交易关闭'],
     ['退款', '退回', '已退'],
-    ['收支统计', '月账单', '总支出', '总收入', '本月支出', '本月收入', '合计', '净收入', '余额', '可用金额',
-      '收入.*支出', '支出.*收入', '^\\s*(收入|支出)\\s*[¥￥]?\\s*\\d+(?:[,.]\\d{3})*(?:[,.]\\d{1,2})?\\s*$']
+    DEFAULT_SUMMARY_PATTERNS.slice()
   );
   const alipay = commonRule(
     'alipay-default', '支付宝账单', 'alipay', 'generic', RECEIPT_AMOUNT_PATTERN, RECEIPT_DATE_PATTERN,
     ['收入', '收款', '入账'], ['支出', '付款', '消费'],
     ['已关闭', '已取消', '支付失败', '交易失败', '已撤销', '交易关闭'],
     ['退款', '退回', '已退'],
-    ['收支统计', '月账单', '总支出', '总收入', '本月支出', '本月收入', '合计', '净收入', '余额', '可用金额',
-      '收入.*支出', '支出.*收入', '^\\s*(收入|支出)\\s*[¥￥]?\\s*\\d+(?:[,.]\\d{3})*(?:[,.]\\d{1,2})?\\s*$']
+    DEFAULT_SUMMARY_PATTERNS.slice()
   );
-  alipay.categoryMappings = ALIPAY_CATEGORIES.map((category: string) => categoryMapping(category));
+  alipay.categoryMappings = ALIPAY_CATEGORY_MAPPINGS.map((mapping: OcrCategoryMapping): OcrCategoryMapping => {
+    const copy: OcrCategoryMapping = { pattern: mapping.pattern, category: mapping.category };
+    return copy;
+  });
   const icbc = commonRule(
     'icbc-default', '工商银行账单', 'icbc', 'icbc-statement', ICBC_AMOUNT_PATTERN, ICBC_DATE_PATTERN,
     ['收入'], ['支出'], ['交易失败', '交易关闭', '已撤销', '已取消', '失败'], ['退款', '退回', '已退'],
@@ -535,6 +552,38 @@ function upgradeBuiltInSourceMatchers(rule: OcrRule): boolean {
   return true;
 }
 
+/** 旧版内置支付宝分类映射把支付宝分类名原样当分类，升级为映射到应用内的预置标签 */
+function upgradeBuiltInCategoryMappings(rule: OcrRule): boolean {
+  if (rule.source !== 'alipay' || !Array.isArray(rule.categoryMappings)) {
+    return false;
+  }
+  const untouched = rule.categoryMappings.every((mapping: OcrCategoryMapping) =>
+    mapping.pattern === '^' + mapping.category);
+  if (!untouched) {
+    return false;
+  }
+  rule.categoryMappings = ALIPAY_CATEGORY_MAPPINGS.map((mapping: OcrCategoryMapping): OcrCategoryMapping => {
+    const copy: OcrCategoryMapping = { pattern: mapping.pattern, category: mapping.category };
+    return copy;
+  });
+  return true;
+}
+
+/** 旧版内置规则的汇总行识别把“余额宝”当成余额汇总，升级为带负向前瞻的新默认 */
+function upgradeBuiltInSummaryPatterns(rule: OcrRule): boolean {
+  if (!Array.isArray(rule.summaryPatterns) ||
+    rule.summaryPatterns.length !== LEGACY_SUMMARY_PATTERNS.length) {
+    return false;
+  }
+  const untouched = LEGACY_SUMMARY_PATTERNS.every((pattern: string, index: number) =>
+    rule.summaryPatterns[index] === pattern);
+  if (!untouched) {
+    return false;
+  }
+  rule.summaryPatterns = DEFAULT_SUMMARY_PATTERNS.slice();
+  return true;
+}
+
 export function decodeOcrRuleStore(value: string | undefined): OcrRuleLoadResult {
   if (value === undefined) {
     return { rules: createDefaultOcrRules(), persistDefaults: true };
@@ -575,6 +624,12 @@ export function decodeOcrRuleStore(value: string | undefined): OcrRuleLoadResult
       throw new Error('已保存的 OCR 识别规则无效：来源名称必填');
     }
     if (upgradeBuiltInSourceMatchers(rule)) {
+      upgraded = true;
+    }
+    if (upgradeBuiltInCategoryMappings(rule)) {
+      upgraded = true;
+    }
+    if (upgradeBuiltInSummaryPatterns(rule)) {
       upgraded = true;
     }
     rules.push(rule);
