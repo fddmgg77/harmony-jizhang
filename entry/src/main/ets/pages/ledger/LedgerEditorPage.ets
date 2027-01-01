@@ -134,7 +134,8 @@ export struct LedgerEditorPage {
   private editorView() {
     LedgerEditorView({
       editingId: this.editingId,
-      provenanceText: this.editingId.length > 0 ? entryProvenanceText(this.editingEntry) : '入账方式：手动记账',
+      provenanceText: this.editingEntry !== undefined && this.editingEntry.source !== 'manual' ?
+        entryProvenanceText(this.editingEntry) : '',
       merchant: this.formMerchant,
       dateText: this.formDateText,
       amountText: this.formAmountText,

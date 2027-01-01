@@ -40,30 +40,14 @@ export struct LedgerEditorView {
       });
       Scroll(this.scroller) {
         Column({ space: 14 }) {
-          this.inputField('商户或摘要', this.merchant, 'merchant');
-          this.inputField('日期时间（YYYY-MM-DD HH:mm）', this.dateText, 'date', this.dateError);
+          this.inputField('商户或摘要（可选）', this.merchant, 'merchant');
+          this.inputField('日期时间', this.dateText, 'date', this.dateError);
           Button('选择日期')
             .width('100%')
             .backgroundColor('#E9F1FF')
             .fontColor('#2457C5')
             .onClick(() => this.onChooseDate());
           this.inputField('金额（元）', this.amountText, 'amount', this.amountError);
-          Text('方向')
-            .fontSize(14)
-            .fontColor('#52606D');
-          Row({ space: 10 }) {
-            Button('支出')
-              .layoutWeight(1)
-              .backgroundColor(this.entryDirection === 'expense' ? '#2857C5' : '#FFFFFF')
-              .fontColor(this.entryDirection === 'expense' ? '#FFFFFF' : '#344563')
-              .onClick(() => this.onDirectionChange('expense'));
-            Button('收入')
-              .layoutWeight(1)
-              .backgroundColor(this.entryDirection === 'income' ? '#16845B' : '#FFFFFF')
-              .fontColor(this.entryDirection === 'income' ? '#FFFFFF' : '#344563')
-              .onClick(() => this.onDirectionChange('income'));
-          }
-          .width('100%');
           CategoryTagPicker({
             selected: this.category,
             disabled: this.saving,
@@ -71,47 +55,28 @@ export struct LedgerEditorView {
             onChange: (name: string) => this.onFieldChange('category', name),
             onOpenTagManage: () => this.onOpenTagManage()
           });
-          if (this.entryDirection === 'expense') {
-            Text('记账类型')
-              .fontSize(14)
-              .fontColor('#52606D');
-            Row({ space: 6 }) {
-              this.accountingTypeButton('普通支出', 'normal');
-              this.accountingTypeButton('信用卡消费', 'credit-card');
-              this.accountingTypeButton('信用卡还款', 'credit-repayment');
-            }
-            .width('100%');
-            if (this.accountingType !== 'credit-repayment') {
-              Column({ space: 4 }) {
-                Row() {
-                  Text('固定开销')
-                    .fontSize(14)
-                    .fontColor('#52606D')
-                    .layoutWeight(1);
-                  Toggle({ type: ToggleType.Switch, isOn: this.isFixedExpense })
-                    .onChange((value: boolean) => this.onFixedExpenseChange(value));
-                }
-                .width('100%');
-                Text('首页会单独统计，不会自动生成下期账目。')
-                  .fontSize(12)
-                  .fontColor('#7B8794');
+          if (this.accountingType !== 'credit-repayment') {
+            Column({ space: 4 }) {
+              Row() {
+                Text('固定开销')
+                  .fontSize(14)
+                  .fontColor('#52606D')
+                  .layoutWeight(1);
+                Toggle({ type: ToggleType.Switch, isOn: this.isFixedExpense })
+                  .onChange((value: boolean) => this.onFixedExpenseChange(value));
               }
               .width('100%');
+              Text('首页会单独统计，不会自动生成下期账目。')
+                .fontSize(12)
+                .fontColor('#7B8794');
             }
+            .width('100%');
           }
-          this.inputField('备注（可选）', this.note, 'note');
           if (this.provenanceText.length > 0) {
-            Text(this.provenanceText)
-              .width('100%')
-              .fontSize(13)
-              .fontColor('#52606D')
-              .padding(14)
-              .backgroundColor('#FFFFFF')
-              .borderRadius(10);
+            Text('截图识别的内容仍需你核对。')
+              .fontSize(12)
+              .fontColor('#7B8794');
           }
-          Text('截图识别的内容仍需你核对。')
-            .fontSize(12)
-            .fontColor('#7B8794');
         }
         .width('100%')
         .constraintSize({ minHeight: '100%' })
@@ -137,16 +102,6 @@ export struct LedgerEditorView {
       .fontColor(AppTheme.surfaceCard)
       .borderRadius(AppTheme.buttonRadius)
       .onClick(() => this.onSave());
-  }
-
-  @Builder
-  private accountingTypeButton(label: string, type: AccountingType) {
-    Button(label)
-      .layoutWeight(1)
-      .fontSize(12)
-      .backgroundColor(this.accountingType === type ? '#2857C5' : '#FFFFFF')
-      .fontColor(this.accountingType === type ? '#FFFFFF' : '#344563')
-      .onClick(() => this.onAccountingTypeChange(type));
   }
 
   @Builder
